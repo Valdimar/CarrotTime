@@ -4,7 +4,7 @@ A chocobo raising assistant for **Windower 4**. A panel that appears while you t
 NPC (Hantileon, Zopago or Pulonono) and tracks your chocobo's day, stats, care, food, stories and
 conditions, with a built-in raising guide for a digger built off a racing-stat base.
 
-**Author:** Valdimar @ Phoenix  **Version:** 3.5  **Commands:** `//crt`, `//carrottime`
+**Author:** Valdimar @ Phoenix  **Version:** 3.6  **Commands:** `//crt`, `//carrottime`
 
 > Status: tested against a recorded play session and simulated game data, not every feature live in
 > game. If something isn't counted, turn on `//crt debug` (see below) and send the log.
@@ -17,7 +17,7 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 3. Talk to your raising NPC. Chat shows:
 
    ```
-   [CarrotTime] Author: Valdimar @ Phoenix v3.5
+   [CarrotTime] Author: Valdimar @ Phoenix v3.6
    [CarrotTime] Loaded profile for Valdimar (npc mode).
    ```
 
@@ -28,9 +28,9 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 A few seconds after you log in, CarrotTime checks GitHub once and always says the result in chat:
 
 ```
-[CarrotTime] Up to date (version 3.5).
-[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.5). Get it from github.com/Valdimar/CarrotTime
-[CarrotTime] Version 3.5 is newer than GitHub (X.Y), so it hasn't been released yet.
+[CarrotTime] Up to date (version 3.6).
+[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.6). Get it from github.com/Valdimar/CarrotTime
+[CarrotTime] Version 3.6 is newer than GitHub (X.Y), so it hasn't been released yet.
 [CarrotTime] Couldn't check for updates (GitHub didn't answer). Try again with a reload.
 ```
 
@@ -102,14 +102,38 @@ A digger built off a racing-stat base, in 4 phases. The phase moves on by itself
 | Phase | Goal | Care |
 | --- | --- | --- |
 | 1. Build STR/END | STR and END Outstanding (S, 192+) | Take a Walk (chick), Carry Packages, then whichever of STR/END is behind. 3 Vomp Carrots and walks daily (skip the carrots on a "completely full" day) |
-| 2. Trade STR/END for DSC/RCP | DSC Average (C, 96+) | Register at the racing stables, then Exhibit to the Public (Listen to Music as a chick) |
-| 3. Learn abilities | 2 abilities | Basic Care. Tell the diligent story (Treasure Finder) and the second ability's story (Canter by default). Never tell the worrisome (Burrow) or youthful (Bore) stories |
+| 2. Trade STR/END for DSC/RCP | DSC Average (C, 96+) | Register at the racing stables, then Exhibit to the Public (Listen to Music as a chick). Faster: Dig for Treasure (DSC+++, only END--, but more affection and gil) |
+| 3. Learn abilities | 2 abilities | Basic Care (small gains to all stats, so DSC stays 96+). Tell the diligent story (Treasure Finder) and the second ability's story (Canter by default). Never tell the worrisome (Burrow) or youthful (Bore) stories |
 | 4. Raise END/RCP | As high as possible | Exercise in a Group or Act in a Play, whichever of END/RCP is lower |
 
-From the chick stage on, always have a stat care plan set at the trainer: plans raise stats every
-day without food, and Basic Care gives none (phase 3 uses it on purpose). The next step flags a plan
-that doesn't match the guide before the carrot reminder. Care plans are said to stop changing stats
+From the chick stage on, always have a stat care plan set at the trainer: plans change stats every
+day without food. Basic Care gives only a small gain to all four stats (phase 3 uses it on purpose).
+The next step flags a plan that doesn't match the guide before the carrot reminder. Care plans are said to stop changing stats
 around day 65. `//crt guide` prints the full plan.
+
+## Care plans
+
+What each plan does per day (`+` minor, `++` moderate, `+++` major; `-` the same downwards). From
+the game's care plan table. `//crt careplans` shows this in chat.
+
+| Plan | STR | END | DSC | RCP | Affection | Energy | Costs gil |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Basic Care | + | + | + | + | - | - | |
+| Rest | | | | | | + | |
+| Take a Walk | + | + | - | - | - | - | |
+| Listen to Music | - | - | + | + | - | - | |
+| Exercise Alone | + | | - | - | - | - | |
+| Exercise in a Group | | + | - | - | - | - | |
+| Play with Children | - | - | + | | - | - | |
+| Play with Chocobos | - | - | | + | - | - | |
+| Carry Packages | ++ | ++ | -- | -- | --- | -- | yes |
+| Exhibit to the Public | -- | -- | ++ | ++ | --- | -- | yes |
+| Deliver Messages | +++ | | | -- | --- | -- | yes |
+| Dig for Treasure | | -- | +++ | | --- | -- | yes |
+| Act in a Play | -- | | | +++ | --- | -- | yes |
+
+Every plan except Rest lowers affection and energy; the paid plans cost the most affection, so
+greens help on those days.
 
 ## Commands
 
@@ -126,7 +150,8 @@ around day 65. `//crt guide` prints the full plan.
 | `age <days>` / `hatch <YYYY-MM-DD>` / `name <name>` | Day and name by hand |
 | `ability <name> [off]` | Abilities by hand |
 | `guide [on\|off]` / `guide phase <1-4>` / `guide ability canter\|gallop\|auto-regen` | Raising guide |
-| `careplan [plan] [days]` | The care plan you set at the trainer |
+| `careplan [plan] [days]` | The care plan you set at the trainer (shows its effects) |
+| `careplans [plan]` | What every care plan does (or one) |
 | `stories` / `story <name> [off]` | All stories and how to get them / record one |
 | `conditions` | Every condition, its effect and cure |
 | `chick` / `chick <clue>` / `chick reset\|done` | Lost chocobo chick quest |
@@ -164,4 +189,5 @@ NPC conversation starts and ends, menu choices, trades, status changes and what 
   positions.
 - Food effects from BG-Wiki's Chocobo Raising page, FFXIclopedia's raising guide and the FFXIAH
   "demystifying chocobo raising plans and food" thread.
+- Care plan effects from the game's care plan table (supplied by Valdimar).
 - Raising and care plan information from FFXIclopedia, BG-Wiki, FFXIAH, FFXIOnline and Allakhazam.

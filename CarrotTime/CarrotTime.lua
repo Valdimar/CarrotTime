@@ -2,9 +2,16 @@
     CarrotTime
     Windower 4 Chocobo Raising Assistant
     Author: Valdimar @ Phoenix
-    Version: 3.5
+    Version: 3.6
 
     Changelog
+      v3.6  Care plans, from the game's care plan table: Basic Care gives a
+            small gain to all four stats (it was said to give none - the hint
+            and panel note are fixed). //crt careplans lists what every plan
+            does to STR/END/DSC/RCP, affection and energy, and which cost
+            gil; //crt careplans <plan> shows one. The plan read from a
+            check-up or set with //crt careplan shows its effects. Phase 2
+            mentions Dig for Treasure (DSC+++, only END--) as the faster way.
       v3.5  //crt food <name> says what a food does for the chocobo (stats,
             affection, energy, cures, notes, and where it fits the raising
             plan). //crt food lists every food; //crt food inv lists the ones
@@ -230,6 +237,8 @@
       //crt ability <name> [off]      Record a learned ability (or remove it)
       //crt care                      Today's care so far and time to reset
       //crt careplan [plan] [days]     Record the care plan you set at the trainer
+      //crt careplans [plan]          What each care plan does to stats,
+                                      affection and energy
       //crt history                   Last days and every stat rank change
       //crt finds | friends           Walk finds / walk friends (3 = a story)
       //crt reminder on|off           Visit reminder when care isn't done
@@ -267,7 +276,7 @@
 
 _addon.name = 'CarrotTime'
 _addon.author = 'Valdimar @ Phoenix'
-_addon.version = '3.5'
+_addon.version = '3.6'
 _addon.commands = {'crt', 'carrottime'}
 
 -- Says in chat when a newer version is on GitHub (once per load; see update_check.lua)
@@ -1233,6 +1242,50 @@ local CARE_PLANS = {'Basic Care', 'Rest', 'Take a Walk', 'Listen to Music', 'Exe
     'Exercise in a Group', 'Play with Children', 'Play with Chocobos', 'Carry Packages',
     'Exhibit to the Public', 'Deliver Messages', 'Dig for Treasure', 'Act in a Play'}
 
+-- What each care plan does per day, from the game's care plan table (supplied by
+-- Valdimar). 1 = minor, 2 = moderate, 3 = major; negative = down; 0 = no change.
+-- Order: STR, END, DSC, RCP, affection, energy. paid = the plan costs gil.
+local PLAN_EFFECTS = {
+    ['Basic Care']            = {1, 1, 1, 1, -1, -1},
+    ['Rest']                  = {0, 0, 0, 0, 0, 1},
+    ['Take a Walk']           = {1, 1, -1, -1, -1, -1},
+    ['Listen to Music']       = {-1, -1, 1, 1, -1, -1},
+    ['Exercise Alone']        = {1, 0, -1, -1, -1, -1},
+    ['Exercise in a Group']   = {0, 1, -1, -1, -1, -1},
+    ['Play with Children']    = {-1, -1, 1, 0, -1, -1},
+    ['Play with Chocobos']    = {-1, -1, 0, 1, -1, -1},
+    ['Carry Packages']        = {2, 2, -2, -2, -3, -2, paid = true},
+    ['Exhibit to the Public'] = {-2, -2, 2, 2, -3, -2, paid = true},
+    ['Deliver Messages']      = {3, 0, 0, -2, -3, -2, paid = true},
+    ['Dig for Treasure']      = {0, -2, 3, 0, -3, -2, paid = true},
+    ['Act in a Play']         = {-2, 0, 0, 3, -3, -2, paid = true},
+}
+
+-- A plan's effects as text: 'STR+ END+ DSC+ RCP+ | affection- energy-'
+-- (+ minor, ++ moderate, +++ major; stats it doesn't change are left out).
+local function plan_effect_text(plan)
+    local e = PLAN_EFFECTS[plan]
+    if not e then
+        return '?'
+    end
+    local function mark(v)
+        return v > 0 and ('+'):rep(v) or ('-'):rep(-v)
+    end
+    local stats, other = {}, {}
+    for i, name in ipairs({'STR', 'END', 'DSC', 'RCP'}) do
+        if e[i] ~= 0 then
+            stats[#stats + 1] = name .. mark(e[i])
+        end
+    end
+    for i, name in ipairs({'affection', 'energy'}) do
+        if e[i + 4] ~= 0 then
+            other[#other + 1] = name .. mark(e[i + 4])
+        end
+    end
+    return (#stats > 0 and table.concat(stats, ' ') or 'no stat change') .. ' | '
+        .. table.concat(other, ' ') .. (e.paid and ' | costs gil' or '')
+end
+
 -- Match typed text ('carry', 'dig') to a care plan name.
 local function find_care_plan(text)
     text = tostring(text or ''):lower():gsub('^%s+', ''):gsub('%s+$', '')
@@ -1312,11 +1365,8 @@ end
 --  4. Let DSC drop again and raise END/RCP.
 --
 -- The phase moves on by itself when its goal is reached (or with
--- //crt guide phase <n>). Plan effects (approximate, per day):
---   Take a Walk STR+/END+/DSC-/RCP-    Carry Packages STR++/END++/DSC--/RCP--
---   Exercise Alone STR+                Exercise in a Group END+
---   Deliver Messages STR+++/RCP--      Listen to Music STR-/END-/DSC+/RCP+
---   Exhibit to the Public STR--/END--/DSC++/RCP++   Act in a Play RCP+++/STR--
+-- //crt guide phase <n>). What each care plan does: PLAN_EFFECTS (and
+-- //crt careplans). Basic Care gives a small gain to all four stats.
 ------------------------------------------------------------------------
 
 -- The four phases: name and the stat targets shown on the stat bars.
@@ -1406,8 +1456,11 @@ local function guide_step()
     elseif p == 2 then
         return {plan = young and 'Listen to Music' or 'Exhibit to the Public',
             why = 'Register for racing first, then trade', until_ = 'DSC is C (96+)',
-            daily = 'A walk', next = 'Learn abilities'}
-    -- Phase 3: hold DSC with Basic Care and teach the two abilities by story.
+            daily = 'A walk',
+            daily2 = not young and 'Faster DSC: Dig for Treasure (DSC+++, END--)' or nil,
+            next = 'Learn abilities'}
+    -- Phase 3: Basic Care (small gains to every stat, so DSC stays at 96+) while
+    -- the two abilities are taught by story.
     elseif p == 3 then
         -- Treasure Finder first, then the chosen second ability.
         local lines = {}
@@ -1421,7 +1474,7 @@ local function guide_step()
                 end
             end
         end
-        return {plan = 'Basic Care', why = 'Hold DSC at 96+ while it learns',
+        return {plan = 'Basic Care', why = 'Small gains to all stats; DSC stays 96+',
             until_ = '2 abilities learned', daily = lines[1] or 'Treasure Finder + 1 more',
             daily2 = lines[2], next = 'Let DSC drop, raise END/RCP'}
     end
@@ -1437,8 +1490,9 @@ local GUIDE_TEXT = {
     'Goal: a digger built off a racing-stat base. Abilities: Treasure',
     'Finder + one other - not Burrow/Bore (they only add junk to digs).',
     'From the chick stage on, always have a stat care plan set at the',
-    'trainer: plans raise stats every day without food (Basic Care gives',
-    'none). The plan in use is read from the check-up ("Plan: ...").',
+    'trainer: plans change stats every day without food (Basic Care',
+    'gives a small gain to all four). The plan in use is read from the',
+    'check-up ("Plan: ..."). //crt careplans shows what each plan does.',
     ' Phase 1  Build STR/END to Outstanding (S, 192+ - aim for ~200).',
     '          3 Vomp Carrots and a walk every day (3 short walks as a',
     '          chick). Plans: Take a Walk (chick), Carry Packages, then',
@@ -1447,7 +1501,10 @@ local GUIDE_TEXT = {
     ' Phase 2  Put it in the racing stables. Then trade STR/END for',
     '          DSC/RCP (Exhibit to the Public; Listen to Music as a chick)',
     '          until DSC is Average (C, 96+) - enough to learn abilities.',
-    ' Phase 3  Basic Care to hold DSC at 96+. Tell stories to teach',
+    '          Faster: Dig for Treasure (DSC+++, costs only END--, but',
+    '          more affection and gil).',
+    ' Phase 3  Basic Care: small gains to all stats, so DSC stays 96+.',
+    '          Tell stories to teach',
     '          Treasure Finder (diligent story: lost chick quest, from a',
     '          short walk - //crt chick tracks the clues) and a',
     '          second ability (Canter by default: long walk). Never tell',
@@ -1875,7 +1932,7 @@ local function next_advice()
         if cp.ended then
             return 'Care plan ended: set ' .. step.plan
         elseif cp.name == 'Basic Care' then
-            return 'Basic Care gives no stats: set ' .. step.plan
+            return 'Slow Basic Care: set ' .. step.plan
         end
         return 'Change care plan to ' .. step.plan
     end
@@ -2237,7 +2294,7 @@ local function build_panel()
                 local match = cp.name == step.plan
                 local when = cp.ended and ' (ended)' or (cp.days > 0 and (', day ' .. cp.day .. '/' .. cp.days)
                     or (', day ' .. cp.day))
-                local note = (cp.name == 'Basic Care' and not match) and ' - no stats' or ''
+                local note = (cp.name == 'Basic Care' and not match) and ' - small gains only' or ''
                 add_wrapped('Set', cp.name .. when .. note, (match and not cp.ended) and C.good or C.warn, 6)
             else
                 add(col(C.label, 'Set   ') .. col(C.dim, 'read at the next check-up'))
@@ -3500,7 +3557,7 @@ windower.register_event('incoming text', function(original, modified, mode)
                 settings.care_plan = {name = plan, start = today(), days = 0}
                 save()
                 update_ui()
-                say('care plan in use: ' .. plan .. (plan == 'Basic Care' and ' (gives no stats)' or '') .. '.')
+                say('care plan in use: ' .. plan .. ' (' .. plan_effect_text(plan) .. ').')
             end
             dbg('care plan from the check-up: ' .. shown .. ' -> ' .. plan)
         elseif shown then
@@ -3595,7 +3652,7 @@ local function show_help()
         '  food [name|inv]   (what a food does for the chocobo)',
         '  stories | story <name> [off] | conditions | guide ability <name>',
         '  chick | chick <clue> | chick reset|done   (lost chick quest)',
-        '  careplan [plan] [days] | history | finds | friends | reminder on|off',
+        '  careplan [plan] [days] | careplans [plan] | history | finds | friends | reminder on|off',
         '  ability <name> [off]',
         '  care | care <task> | done <task> | undo <task>   (feed exercise outing care story all)',
         '  note <text> | notes [clear]',
@@ -3786,7 +3843,12 @@ COMMAND_PARTS[#COMMAND_PARTS + 1] = function(command, args, rest)
             local cp = care_plan_state()
             say(cp and ('care plan: ' .. cp.name .. ', day ' .. cp.day .. (cp.days > 0 and ('/' .. cp.days) or '')
                 .. (cp.ended and ' (ended)' or '')) or 'no care plan recorded. //crt careplan <plan> [days]')
-            say('the guide says: ' .. guide_step().plan .. '. Plans: ' .. table.concat(CARE_PLANS, ', '))
+            if cp then
+                windower.add_to_chat(207, '  ' .. cp.name .. ': ' .. plan_effect_text(cp.name))
+            end
+            local g = guide_step().plan
+            say('the guide says: ' .. g .. (PLAN_EFFECTS[g] and (' (' .. plan_effect_text(g) .. ')') or '')
+                .. '. //crt careplans shows every plan.')
             return true
         elseif a == 'clear' or a == 'off' then
             settings.care_plan = {name = '', start = '', days = 0}
@@ -3811,6 +3873,25 @@ COMMAND_PARTS[#COMMAND_PARTS + 1] = function(command, args, rest)
         local g = guide_step().plan
         say('care plan: ' .. plan .. (days and (' for ' .. days .. ' days') or '') .. ' from today'
             .. (plan == g and ' - matches the guide.' or (' - the guide says ' .. g .. '.')))
+        windower.add_to_chat(207, '  ' .. plan .. ': ' .. plan_effect_text(plan))
+    -- //crt careplans [plan]: what each care plan does (or one plan)
+    elseif command == 'careplans' or command == 'plans' then
+        if rest ~= '' then
+            local plan = find_care_plan(rest)
+            if not plan then
+                err('unknown care plan. Plans: ' .. table.concat(CARE_PLANS, ', '))
+                return true
+            end
+            say(plan .. ': ' .. plan_effect_text(plan))
+            return true
+        end
+        local cur = care_plan_state()
+        local g = guide_step().plan
+        say('care plans, per day (+ minor, ++ moderate, +++ major):')
+        for _, pl in ipairs(CARE_PLANS) do
+            local tag = (pl == g and ' <- guide' or '') .. (cur and cur.name == pl and ' <- set' or '')
+            windower.add_to_chat(207, string.format('  %-22s %s%s', pl, plan_effect_text(pl), tag))
+        end
     else
         return false
     end
