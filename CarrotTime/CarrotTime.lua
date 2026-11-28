@@ -2,9 +2,22 @@
     CarrotTime
     Windower 4 Chocobo Raising Assistant
     Author: Valdimar @ Phoenix
-    Version: 3.6
+    Version: 3.7
 
     Changelog
+      v3.7  From Valdimar's 2026-11-28 logs:
+            - Care actions are read from the menu choice itself: 0xF2 plus the
+              action (0x2A short walk, 0x2B regular walk, 0x30 watch, 0x34
+              Compete against others). Competing was being counted as a walk
+              (its choice had been learned as one); that choice is removed on
+              load, and competitions are counted on their own.
+            - Regular walks (~31 energy) keep their own cost and limits, apart
+              from short walks (~23-24). //crt energy shows both, and the cost
+              of competing (~27).
+            - "And the winner is...<name>!" records a competition win or loss;
+              the panel shows "Compete 1 (won 1)". //crt compete / undo compete.
+            - Stories need DSC A bit deficient (D, 64+), not Average: the
+              guide's phase 2 now ends at DSC D, and phase 3 keeps it there.
       v3.6  Care plans, from the game's care plan table: Basic Care gives a
             small gain to all four stats (it was said to give none - the hint
             and panel note are fixed). //crt careplans lists what every plan
@@ -233,7 +246,8 @@
                                       ...); inv = the foods you're carrying
       //crt scold                     Log a scold (Chick stage)
       //crt walk                      Log a short walk (Chick stage, 3 a day)
-      //crt undo watch|scold|walk [n] Take one (or n) back off today
+      //crt undo watch|scold|walk|compete [n]  Take one (or n) back off today
+      //crt compete [n]               Log a Compete against others by hand
       //crt ability <name> [off]      Record a learned ability (or remove it)
       //crt care                      Today's care so far and time to reset
       //crt careplan [plan] [days]     Record the care plan you set at the trainer
@@ -276,7 +290,7 @@
 
 _addon.name = 'CarrotTime'
 _addon.author = 'Valdimar @ Phoenix'
-_addon.version = '3.6'
+_addon.version = '3.7'
 _addon.commands = {'crt', 'carrottime'}
 
 -- Says in chat when a newer version is on GitHub (once per load; see update_check.lua)
@@ -353,6 +367,7 @@ local defaults = {
     care_plan = {name = '', start = '', days = 0},   -- the plan set at the trainer
     stat_changes = {},      -- [stat] = {from, to, date, day}: last rank change
     walk_finds = {},        -- [item] = times found on walks
+    competitions = {won = 0, lost = 0},   -- Compete against others, all time
     energy = false,         -- last energy reading {value = 0-100, time = os.time()}
     energy_stats = {        -- learned from results; seeded from Valdimar's logs
         walk_ok_min = 47,       -- lowest energy a walk has gone through at
@@ -715,7 +730,7 @@ end
 -- Care you give at the raising NPC, counted per day.
 local CARE_ACTIONS = {'watch', 'scold', 'walk'}
 -- How each care action is named in chat.
-local CARE_LABEL = {watch = 'watch', scold = 'scold', walk = 'walk'}
+local CARE_LABEL = {watch = 'watch', scold = 'scold', walk = 'walk', compete = 'competition'}
 local CARE_LIMIT = {}                -- no fixed limits: energy decides (see energy_out)
 
 -- Daily limit for an action at the current stage (nil = no known limit).
@@ -1359,7 +1374,7 @@ end
 --  1. Build STR/END. Physical plans, 3 Vomp Carrots and a walk every day,
 --     until STR and END are Outstanding (S, 192+; aim for ~200).
 --  2. Put it in the racing stables, then trade STR/END for DSC/RCP until
---     DSC is Average (C, 96+) - the level it needs to learn abilities.
+--     DSC is A bit deficient (D, 64+) - the least it needs to learn stories.
 --  3. Hold DSC there and teach Treasure Finder plus one other ability.
 --     Not Burrow / Bore: they only add junk to the dig pool.
 --  4. Let DSC drop again and raise END/RCP.
@@ -1374,9 +1389,9 @@ local GUIDE_PHASES = {
     {name = 'Build STR/END',
         targets = {strength = 'S', endurance = 'S', discernment = 'F', receptivity = 'F'}},
     {name = 'Trade STR/END for DSC/RCP',
-        targets = {strength = 'F', endurance = 'F', discernment = 'C', receptivity = 'C'}},
+        targets = {strength = 'F', endurance = 'F', discernment = 'D', receptivity = 'D'}},
     {name = 'Learn abilities',
-        targets = {strength = 'F', endurance = 'F', discernment = 'C', receptivity = 'F'}},
+        targets = {strength = 'F', endurance = 'F', discernment = 'D', receptivity = 'F'}},
     {name = 'Raise END/RCP',
         targets = {strength = 'F', endurance = 'SS', discernment = 'F', receptivity = 'SS'}},
 }
@@ -1406,7 +1421,7 @@ local function guide_advance()
     local nextp = p
     if p == 1 and at_least('strength', 'S') and at_least('endurance', 'S') then
         nextp = 2
-    elseif p == 2 and at_least('discernment', 'C') then
+    elseif p == 2 and at_least('discernment', 'D') then
         nextp = 3
     elseif p == 3 and #active_abilities() >= 2 then
         nextp = 4
@@ -1452,14 +1467,15 @@ local function guide_step()
                 or ('3 Vomp Carrots (' .. math.min(3, fed_count('Vomp Carrot')) .. '/3) + a walk'),
             daily2 = young and 'Walks, then watches, until no energy' or nil,
             next = 'Racing stables, then DSC/RCP'}
-    -- Phase 2: trade STR/END for DSC/RCP until DSC is Average (96+).
+    -- Phase 2: trade STR/END for DSC/RCP until DSC is A bit deficient (D, 64+),
+    -- the least it needs for stories to be learned (Valdimar).
     elseif p == 2 then
         return {plan = young and 'Listen to Music' or 'Exhibit to the Public',
-            why = 'Register for racing first, then trade', until_ = 'DSC is C (96+)',
+            why = 'Register for racing first, then trade', until_ = 'DSC is D (64+)',
             daily = 'A walk',
             daily2 = not young and 'Faster DSC: Dig for Treasure (DSC+++, END--)' or nil,
             next = 'Learn abilities'}
-    -- Phase 3: Basic Care (small gains to every stat, so DSC stays at 96+) while
+    -- Phase 3: Basic Care (small gains to every stat, so DSC stays at 64+) while
     -- the two abilities are taught by story.
     elseif p == 3 then
         -- Treasure Finder first, then the chosen second ability.
@@ -1474,7 +1490,7 @@ local function guide_step()
                 end
             end
         end
-        return {plan = 'Basic Care', why = 'Small gains to all stats; DSC stays 96+',
+        return {plan = 'Basic Care', why = 'Small gains to all stats; DSC stays 64+',
             until_ = '2 abilities learned', daily = lines[1] or 'Treasure Finder + 1 more',
             daily2 = lines[2], next = 'Let DSC drop, raise END/RCP'}
     end
@@ -1500,10 +1516,11 @@ local GUIDE_TEXT = {
     '          for whichever of STR/END is behind.',
     ' Phase 2  Put it in the racing stables. Then trade STR/END for',
     '          DSC/RCP (Exhibit to the Public; Listen to Music as a chick)',
-    '          until DSC is Average (C, 96+) - enough to learn abilities.',
+    '          until DSC is A bit deficient (D, 64+) - the least it needs',
+    '          for stories (abilities) to be learned.',
     '          Faster: Dig for Treasure (DSC+++, costs only END--, but',
     '          more affection and gil).',
-    ' Phase 3  Basic Care: small gains to all stats, so DSC stays 96+.',
+    ' Phase 3  Basic Care: small gains to all stats, so DSC stays 64+.',
     '          Tell stories to teach',
     '          Treasure Finder (diligent story: lost chick quest, from a',
     '          short walk - //crt chick tracks the clues) and a',
@@ -2271,6 +2288,11 @@ local function build_panel()
             if care_count('scold') > 0 then
                 seen[#seen + 1] = col(C.text, 'Scold ' .. care_count('scold'))
             end
+            if care_count('compete') > 0 then
+                local won = tonumber(care_today().compete_won) or 0
+                seen[#seen + 1] = col(C.text, 'Compete ' .. care_count('compete')
+                    .. (won > 0 and (' (won ' .. won .. ')') or ''))
+            end
             if #seen > 0 then
                 add(table.concat(seen, '    '))
             end
@@ -2642,8 +2664,11 @@ end
 
 -- Care actions that can be logged by hand: watch, scold, walk.
 local function care_action(task)
-    if task == 'watch' or task == 'scold' or task == 'walk' then
+    if task == 'watch' or task == 'scold' or task == 'walk' or task == 'compete' then
         return task
+    end
+    if task == 'competition' or task == 'race' then
+        return 'compete'
     end
     return nil
 end
@@ -2678,7 +2703,7 @@ local function log_care(task, undo, sub)
         return
     end
 
-    err('care task must be watch, scold or walk (food: //crt feed).')
+    err('care task must be watch, scold, walk or compete (food: //crt feed).')
 end
 
 -- //crt note <text>: a dated note.
@@ -3011,13 +3036,30 @@ end)
 -- Walks: the menu choice that starts a walk (seen in the debug log as option
 -- 10994 at Zopago). It's counted a few seconds later unless the NPC says the
 -- chocobo "needs more energy".
-local WALK_OPTIONS = {[10994] = true}
+local WALK_OPTIONS = {[10994] = true, [11250] = true}
 local walk_prompt_time = 0      -- os.time() the trainer last described a walk
 local walk_candidate = nil      -- {option, time}: an unknown choice made after that
 -- Menu choice that confirms a watch (option 12530 at Zopago).
 local WATCH_OPTIONS = {[12530] = true}
 local pending_walk = nil        -- os.clock() of a walk waiting to be confirmed
 local last_care_try = nil       -- 'walk' or 'watch': what the NPC is answering
+
+-- Care actions by menu choice: the choice is 0xF2 plus the action in the high
+-- byte (Valdimar's logs): 0x2A = short walk (10994), 0x2B = regular walk (11250),
+-- 0x30 = watch (12530), 0x34 = compete against others (13554). The same action
+-- byte comes back in the result (incoming 0x05C byte 4).
+local ACTIONS = {[0x2A] = 'walk', [0x2B] = 'walk', [0x30] = 'watch', [0x34] = 'compete'}
+-- (Kept in ACTIONS, not new locals: the main chunk is at Lua 5.1's 200-local limit.)
+ACTIONS.kinds = {[0x2A] = 'short', [0x2B] = 'regular'}
+ACTIONS.plural = {watch = 'watches', scold = 'scolds', walk = 'walks', compete = 'competitions'}
+
+-- The care action a menu choice starts, or nil (navigation choices are < 256).
+function ACTIONS.of_option(option)
+    if not option or option < 256 then
+        return nil
+    end
+    return ACTIONS[math.floor(option / 256) % 256]
+end
 
 -- Menu choices made while talking to a raising NPC: a known walk choice starts a
 -- 'pending' walk (counted 3 seconds later unless the NPC refuses for energy); a known
@@ -3033,6 +3075,13 @@ windower.register_event('outgoing chunk', function(id, data)
         return
     end
     local option = tonumber(p['Option Index'])
+    -- Competing isn't a walk (a wrongly learned choice could say it is).
+    if ACTIONS.of_option(option) == 'compete' then
+        walk_candidate, pending_walk = nil, nil
+        last_care_try = 'compete'
+        dbg('compete against others chosen (option ' .. option .. ')')
+        return
+    end
     -- Menu navigation (back, next page, open the main menu...) is always
     -- below 256; actions like walk 10994 / watch 12530 carry a high byte.
     if WALK_OPTIONS[option] or WATCH_OPTIONS[option] then
@@ -3064,10 +3113,11 @@ end
 
 -- The trainer's event data (incoming 0x05C) while talking to a raising NPC:
 --   menu opens:   bytes 4-7 = a menu mask ending in 7F, byte 8 = energy
---   action result: byte 4 = action (0x2A walk, 0x30 watch), byte 5 = 2,
+--   action result: byte 4 = action (ACTIONS: 0x2A / 0x2B walk, 0x30 watch,
+--                  0x34 compete), byte 5 = 2,
 --                  byte 8 = energy before, byte 9 = after,
 --                  byte 11 has 0x80 set if refused ("needs more energy")
-local ACTIONS = {[0x2A] = 'walk', [0x30] = 'watch'}
+-- A short walk uses ~23-24 energy, a regular walk ~31, competing ~27, a watch ~3.
 local last_packet_watch = 0     -- os.time() a watch was counted from a result
 
 -- Store an energy reading; measure the recovery rate between visits, and
@@ -3106,8 +3156,13 @@ windower.register_event('incoming chunk', function(id, data)
     end
     local action = ACTIONS[b(4)]
     if not action or b(5) ~= 0x02 or b(6) ~= 0 or b(7) ~= 0 then
+        if b(5) == 0x02 and b(6) == 0 and b(7) == 0 and b(4) >= 0x20 and b(4) < 0x40 then
+            dbg('unknown care action 0x' .. string.format('%02X', b(4)) .. ' (energy ' .. b(8) .. ' -> ' .. b(9) .. ')')
+        end
         return
     end
+    -- Regular walks cost more than short ones: their limits are kept apart.
+    local regular = ACTIONS.kinds[b(4)] == 'regular'
     local st = settings.energy_stats
     local d = today()
     settings.care_log[d] = settings.care_log[d] or {}
@@ -3116,12 +3171,16 @@ windower.register_event('incoming chunk', function(id, data)
         local e = energy_now()
         if action == 'walk' then
             pending_walk = nil
-            if e then st.walk_refused_max = math.max(st.walk_refused_max, e) end
+            if e and regular then
+                st.walk2_refused_max = math.max(tonumber(st.walk2_refused_max) or 0, e)
+            elseif e then
+                st.walk_refused_max = math.max(st.walk_refused_max, e)
+            end
         end
-        dbg('energy: ' .. action .. ' refused at ' .. tostring(e))
+        dbg('energy: ' .. (regular and 'regular ' or '') .. action .. ' refused at ' .. tostring(e))
         if not settings.care_log[d][action .. '_out'] then
             settings.care_log[d][action .. '_out'] = true
-            say('out of energy for ' .. action .. (action == 'watch' and 'es' or 's') .. ' today ('
+            say('out of energy for ' .. ACTIONS.plural[action] .. ' today ('
                 .. care_count(action) .. ' done).')
         end
         save()
@@ -3130,13 +3189,21 @@ windower.register_event('incoming chunk', function(id, data)
     end
     local before, after = b(8), b(9)
     set_energy(after)
-    dbg('energy: ' .. action .. ' ' .. before .. ' -> ' .. after)
+    dbg('energy: ' .. (regular and 'regular ' or '') .. action .. ' ' .. before .. ' -> ' .. after)
     if action == 'walk' then
         pending_walk = nil          -- counted here, not by the timer
-        st.walk_ok_min = math.min(st.walk_ok_min, before)
-        st.walk_cost = blend(st.walk_cost, before - after)
+        if regular then
+            st.walk2_ok_min = math.min(tonumber(st.walk2_ok_min) or 100, before)
+            st.walk2_cost = blend(st.walk2_cost, before - after)
+        else
+            st.walk_ok_min = math.min(st.walk_ok_min, before)
+            st.walk_cost = blend(st.walk_cost, before - after)
+        end
         settings.care_log[d].walk_out = nil
         record_care('walk', 1)
+    elseif action == 'compete' then
+        st.compete_cost = blend(st.compete_cost, before - after)
+        record_care('compete', 1)
     else
         last_packet_watch = os.time()
         watch_prompt_time = 0
@@ -3144,6 +3211,42 @@ windower.register_event('incoming chunk', function(id, data)
         record_care('watch', 1)
     end
     say(care_message(action) .. ' Energy ' .. after .. '.')
+end)
+
+-- Compete against others: the trainer announces "And the winner is...<name>!"
+-- (its own handler: the main chat handler is at Lua 5.1's 60-upvalue limit).
+-- The game sends each line 2-3 times; ACTIONS.last_winner skips the copies.
+windower.register_event('incoming text', function(original)
+    if not settings or not talking then
+        return
+    end
+    local text = original:gsub('\30.', ''):gsub('\31.', ''):gsub('\127.', ''):gsub('\7', ' ')
+    local winner = text:match('[Tt]he winner is%.*%s*(.-)[%s!%.]*$')
+    if not winner or winner == '' then
+        return
+    end
+    local now = os.time()
+    if ACTIONS.last_winner == winner and now - (ACTIONS.last_winner_time or 0) <= DUPLICATE_SECONDS then
+        return
+    end
+    ACTIONS.last_winner, ACTIONS.last_winner_time = winner, now
+    local won = winner:lower() == tostring(settings.chocobo_name):lower()
+    local d = today()
+    settings.care_log[d] = settings.care_log[d] or {}
+    local day = settings.care_log[d]
+    local key = won and 'compete_won' or 'compete_lost'
+    day[key] = (tonumber(day[key]) or 0) + 1
+    local c = settings.competitions
+    if type(c) ~= 'table' then
+        c = {won = 0, lost = 0}
+        settings.competitions = c
+    end
+    c.won, c.lost = tonumber(c.won) or 0, tonumber(c.lost) or 0
+    if won then c.won = c.won + 1 else c.lost = c.lost + 1 end
+    save()
+    update_ui()
+    say('competition ' .. (won and 'won!' or ('lost (' .. winner .. ' won)')) .. ' - '
+        .. c.won .. ' won, ' .. c.lost .. ' lost in all.')
 end)
 
 -- When a conversation (event) starts, remember which NPC it is with.
@@ -3472,7 +3575,8 @@ windower.register_event('incoming text', function(original, modified, mode)
         if low:find('needs more energy', 1, true) then
             -- A refused walk proves which menu choice starts a walk here.
             if walk_candidate and os.time() - walk_candidate.time <= 5 and last_care_try == 'walk'
-                and walk_candidate.option >= 256 and not WATCH_OPTIONS[walk_candidate.option] then
+                and walk_candidate.option >= 256 and not WATCH_OPTIONS[walk_candidate.option]
+                and math.floor(walk_candidate.option / 256) % 256 ~= 0x34 then   -- 0x34: competing
                 local opt = walk_candidate.option
                 WALK_OPTIONS[opt] = true
                 settings.learned_walk_options[tostring(opt)] = true
@@ -3492,7 +3596,7 @@ windower.register_event('incoming text', function(original, modified, mode)
                 settings.care_log[d][what .. '_out'] = true
                 save()
                 update_ui()
-                say('out of energy for ' .. (what == 'walk' and 'walks' or 'watches') .. ' today ('
+                say('out of energy for ' .. (({walk = 'walks', watch = 'watches', compete = 'competitions'})[what] or what) .. ' today ('
                     .. care_count(what) .. ' done).')
             end
             dbg('needs more energy (after ' .. tostring(what) .. ')')
@@ -3647,7 +3751,7 @@ local function show_help()
         '  name <name>',
         '  stat <stat> <rank> | target <stat> <rank>   (str/end/dsc/rcp, F..SS)',
         '  hatch <YYYY-MM-DD> | age <days> | watch (adds 1) | watches <n>',
-        '  scold | walk | undo watch|scold|walk',
+        '  scold | walk | compete | undo watch|scold|walk|compete',
         '  feed | feed <food> [n] | unfeed <food> [n]   (feedings)  |  energy',
         '  food [name|inv]   (what a food does for the chocobo)',
         '  stories | story <name> [off] | conditions | guide ability <name>',
@@ -4144,6 +4248,9 @@ COMMAND_PARTS[#COMMAND_PARTS + 1] = function(command, args, rest)
     -- //crt walk [n]: log a walk
     elseif command == 'walk' then
         log_care('walk', false, args[1])
+    -- //crt compete [n]: log a Compete against others by hand
+    elseif command == 'compete' then
+        log_care('compete', false, args[1])
     -- //crt note <text>: add a note
     elseif command == 'note' then
         add_note(rest)
@@ -4293,8 +4400,17 @@ COMMAND_PARTS[#COMMAND_PARTS + 1] = function(command, args, rest)
     say('energy ' .. (est and '~' or '') .. e .. '/100' .. (est and ' (estimated from the last reading)' or '')
         .. ': ' .. (ws == 'maybe' and 'a walk may or may not go through' or (walks_left(e) .. ' walk(s)'))
         .. ', ~' .. watches_left(e) .. ' watch(es) left.')
-    windower.add_to_chat(207, string.format('  walk: works at %d+, refused at %d or less; uses ~%.1f.  watch: uses ~%.1f.',
+    windower.add_to_chat(207, string.format('  short walk: works at %d+, refused at %d or less; uses ~%.1f.  watch: uses ~%.1f.',
         st.walk_ok_min, st.walk_refused_max, st.walk_cost, st.watch_cost))
+    if st.walk2_cost or st.walk2_refused_max then
+        windower.add_to_chat(207, '  regular walk:'
+            .. (st.walk2_ok_min and (' works at ' .. st.walk2_ok_min .. '+,') or '')
+            .. (st.walk2_refused_max and (' refused at ' .. st.walk2_refused_max .. ' or less,') or '')
+            .. (st.walk2_cost and string.format(' uses ~%.1f.', st.walk2_cost) or ''))
+    end
+    if st.compete_cost then
+        windower.add_to_chat(207, string.format('  competing: uses ~%.1f.', st.compete_cost))
+    end
     local rate = tonumber(st.rate) or 0
     windower.add_to_chat(207, string.format('  recovers ~%.2f an hour (it does not refill at the daily reset).', rate))
     if ws ~= 'yes' and rate > 0 then
@@ -4379,11 +4495,12 @@ local function load_character()
     end
     for opt in pairs(settings.learned_walk_options) do
         local n = tonumber(opt)
-        if n and n >= 256 and not WATCH_OPTIONS[n] then
+        if n and n >= 256 and not WATCH_OPTIONS[n] and (ACTIONS.of_option(n) or 'walk') == 'walk' then
             WALK_OPTIONS[n] = true
         else
-            settings.learned_walk_options[opt] = nil   -- v2.8: navigation choices aren't walks
-            say('removed a wrongly learned walk menu choice (' .. tostring(opt) .. ').')
+            settings.learned_walk_options[opt] = nil   -- v2.8: navigation choices aren't walks; v3.7: nor competing
+            say('removed a wrongly learned walk menu choice (' .. tostring(opt) .. ')'
+                .. (ACTIONS.of_option(n) == 'compete' and ': it was Compete against others' or '') .. '.')
         end
     end
     -- v1.6: targets follow the raising guide's phase

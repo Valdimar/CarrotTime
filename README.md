@@ -4,7 +4,7 @@ A chocobo raising assistant for **Windower 4**. A panel that appears while you t
 NPC (Hantileon, Zopago or Pulonono) and tracks your chocobo's day, stats, care, food, stories and
 conditions, with a built-in raising guide for a digger built off a racing-stat base.
 
-**Author:** Valdimar @ Phoenix  **Version:** 3.6  **Commands:** `//crt`, `//carrottime`
+**Author:** Valdimar @ Phoenix  **Version:** 3.7  **Commands:** `//crt`, `//carrottime`
 
 > Status: tested against a recorded play session and simulated game data, not every feature live in
 > game. If something isn't counted, turn on `//crt debug` (see below) and send the log.
@@ -17,7 +17,7 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 3. Talk to your raising NPC. Chat shows:
 
    ```
-   [CarrotTime] Author: Valdimar @ Phoenix v3.6
+   [CarrotTime] Author: Valdimar @ Phoenix v3.7
    [CarrotTime] Loaded profile for Valdimar (npc mode).
    ```
 
@@ -28,9 +28,9 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 A few seconds after you log in, CarrotTime checks GitHub once and always says the result in chat:
 
 ```
-[CarrotTime] Up to date (version 3.6).
-[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.6). Get it from github.com/Valdimar/CarrotTime
-[CarrotTime] Version 3.6 is newer than GitHub (X.Y), so it hasn't been released yet.
+[CarrotTime] Up to date (version 3.7).
+[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.7). Get it from github.com/Valdimar/CarrotTime
+[CarrotTime] Version 3.7 is newer than GitHub (X.Y), so it hasn't been released yet.
 [CarrotTime] Couldn't check for updates (GitHub didn't answer). Try again with a reload.
 ```
 
@@ -70,9 +70,10 @@ Days follow the game's reset: Japanese midnight (10 AM Eastern standard time).
 | Stats | `Strength: Poor` and the other three lines (Poor F, Substandard E, A bit deficient D, Average C, Better than average B, Impressive A, Outstanding S, First-Class SS) |
 | Abilities | `Last of all, your animal ...` |
 | Conditions | Key words in the check-up (Happiness, Stomachache, Injured, Spoiled, ...) |
-| Walks / watches | The game's result data for each walk or watch (works at any trainer). Fallbacks: the walk menu choice, and the line after `If you watch over ...` |
+| Walks / watches / competitions | The game's result data for each short or regular walk, watch, or Compete against others (works at any trainer). Fallbacks: the walk menu choice, and the line after `If you watch over ...` |
+| Competition results | `And the winner is...<name>!`: a win if it's your chocobo, otherwise a loss |
 | Out of energy | `... needs more energy before you can take care of it.` |
-| Energy | The trainer's menu data (exact value); walk / watch results (energy before and after, or refused) |
+| Energy | The trainer's menu data (exact value); walk / watch / competition results (energy before and after, or refused) |
 | Feedings | `<you> gives the chocobo a <food>.` (all greens, carrots, pastes, wildgrass, worms, Chocolixirs, salads, Potion, Chocotonic, Lethe soups, including names like `a bunch of gysahl greens` or `a ball of herb paste`). If you trade a food to the trainer and the conversation ends with no such line (a cure for a sick chick, say), it's counted from the trade |
 | Stories | `Obtained key item: Story of ...` |
 | Walk finds / friends | `found this on one of your walks` / `getting along well with <friend>` |
@@ -85,9 +86,11 @@ Scolds and story-telling aren't detected yet: use `//crt scold`.
 
 Read from the trainer's menu data every time the menu opens. From Valdimar's logs:
 
-- Energy runs 0-100. A walk uses about 23-24, a watch about 3-4.
-- A walk needs more than 27 energy (refused at 24 and 27, went through at 47). The addon learns
-  these limits from your chocobo's results.
+- Energy runs 0-100. A short walk uses about 23-24, a regular walk about 31, competing about 27,
+  a watch about 3-4.
+- A short walk needs more than 29 energy (refused at 24, 27 and 29, went through at 47); a regular
+  walk was refused at 29 and went through at 87. The addon learns these limits from your
+  chocobo's results, separately for short and regular walks.
 - Energy **does not refill at the daily reset**: it recovers about 1.4 an hour. Spending it all on
   watches leaves too little for walks the next day.
 - Between visits the panel estimates energy from the measured recovery rate (shown with `~`).
@@ -102,8 +105,8 @@ A digger built off a racing-stat base, in 4 phases. The phase moves on by itself
 | Phase | Goal | Care |
 | --- | --- | --- |
 | 1. Build STR/END | STR and END Outstanding (S, 192+) | Take a Walk (chick), Carry Packages, then whichever of STR/END is behind. 3 Vomp Carrots and walks daily (skip the carrots on a "completely full" day) |
-| 2. Trade STR/END for DSC/RCP | DSC Average (C, 96+) | Register at the racing stables, then Exhibit to the Public (Listen to Music as a chick). Faster: Dig for Treasure (DSC+++, only END--, but more affection and gil) |
-| 3. Learn abilities | 2 abilities | Basic Care (small gains to all stats, so DSC stays 96+). Tell the diligent story (Treasure Finder) and the second ability's story (Canter by default). Never tell the worrisome (Burrow) or youthful (Bore) stories |
+| 2. Trade STR/END for DSC/RCP | DSC A bit deficient (D, 64+), the least it needs for stories to be learned | Register at the racing stables, then Exhibit to the Public (Listen to Music as a chick). Faster: Dig for Treasure (DSC+++, only END--, but more affection and gil) |
+| 3. Learn abilities | 2 abilities | Basic Care (small gains to all stats, so DSC stays 64+). Tell the diligent story (Treasure Finder) and the second ability's story (Canter by default). Never tell the worrisome (Burrow) or youthful (Bore) stories |
 | 4. Raise END/RCP | As high as possible | Exercise in a Group or Act in a Play, whichever of END/RCP is lower |
 
 From the chick stage on, always have a stat care plan set at the trainer: plans change stats every
@@ -143,7 +146,7 @@ greens help on those days.
 | `show` / `hide` / `toggle` / `mode npc\|always` / `compact` / `pos <x> <y>` | Panel |
 | `npc [add\|remove <name>]` | NPCs that open the panel |
 | `status` / `care` / `energy` | Summary / today's care and time to the reset / energy, walks and watches left |
-| `watch` / `watches <n>` / `scold` / `walk [n]` / `undo watch\|scold\|walk [n]` | Care by hand |
+| `watch` / `watches <n>` / `scold` / `walk [n]` / `compete [n]` / `undo watch\|scold\|walk\|compete [n]` | Care by hand |
 | `feed` / `feed <food> [n]` / `unfeed <food> [n]` | Feedings (`feed vomp 3`) |
 | `food` / `food <name>` / `food inv` | What a food does for the chocobo (`food zegham`): stats, affection, energy, what it cures, notes and where it fits the raising guide. `food` lists every food; `food inv` lists the chocobo food you're carrying |
 | `stat <stat> <rank>` / `target <stat> <rank>` | Stats by hand (`stat str average`) |
