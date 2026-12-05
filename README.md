@@ -4,7 +4,7 @@ A chocobo raising assistant for **Windower 4**. A panel that appears while you t
 NPC (Hantileon, Zopago or Pulonono) and tracks your chocobo's day, stats, care, food, stories and
 conditions, with a built-in raising guide for a digger built off a racing-stat base.
 
-**Author:** Valdimar @ Phoenix  **Version:** 3.7  **Commands:** `//crt`, `//carrottime`
+**Author:** Valdimar @ Phoenix  **Version:** 3.8  **Commands:** `//crt`, `//carrottime`
 
 > Status: tested against a recorded play session and simulated game data, not every feature live in
 > game. If something isn't counted, turn on `//crt debug` (see below) and send the log.
@@ -17,7 +17,7 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 3. Talk to your raising NPC. Chat shows:
 
    ```
-   [CarrotTime] Author: Valdimar @ Phoenix v3.7
+   [CarrotTime] Author: Valdimar @ Phoenix v3.8
    [CarrotTime] Loaded profile for Valdimar (npc mode).
    ```
 
@@ -28,9 +28,9 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 A few seconds after you log in, CarrotTime checks GitHub once and always says the result in chat:
 
 ```
-[CarrotTime] Up to date (version 3.7).
-[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.7). Get it from github.com/Valdimar/CarrotTime
-[CarrotTime] Version 3.7 is newer than GitHub (X.Y), so it hasn't been released yet.
+[CarrotTime] Up to date (version 3.8).
+[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.8). Get it from github.com/Valdimar/CarrotTime
+[CarrotTime] Version 3.8 is newer than GitHub (X.Y), so it hasn't been released yet.
 [CarrotTime] Couldn't check for updates (GitHub didn't answer). Try again with a reload.
 ```
 
@@ -70,7 +70,7 @@ Days follow the game's reset: Japanese midnight (10 AM Eastern standard time).
 | Stats | `Strength: Poor` and the other three lines (Poor F, Substandard E, A bit deficient D, Average C, Better than average B, Impressive A, Outstanding S, First-Class SS) |
 | Abilities | `Last of all, your animal ...` |
 | Conditions | Key words in the check-up (Happiness, Stomachache, Injured, Spoiled, ...) |
-| Walks / watches / competitions | The game's result data for each short or regular walk, watch, or Compete against others (works at any trainer). Fallbacks: the walk menu choice, and the line after `If you watch over ...` |
+| Walks / watches / competitions | The game's result data for each short, regular or long walk, watch, or Compete against others (works at any trainer). Fallbacks: the walk menu choice, and the line after `If you watch over ...` |
 | Competition results | `And the winner is...<name>!`: a win if it's your chocobo, otherwise a loss |
 | Out of energy | `... needs more energy before you can take care of it.` |
 | Energy | The trainer's menu data (exact value); walk / watch / competition results (energy before and after, or refused) |
@@ -86,17 +86,21 @@ Scolds and story-telling aren't detected yet: use `//crt scold`.
 
 Read from the trainer's menu data every time the menu opens. From Valdimar's logs:
 
-- Energy runs 0-100. A short walk uses about 23-24, a regular walk about 31, competing about 27,
-  a watch about 3-4.
+- Energy runs 0-100. A short walk uses about 23-24, a regular walk about 31, a long walk about
+  47, competing about 27, a watch about 3-4.
 - A short walk needs more than 29 energy (refused at 24, 27 and 29, went through at 47); a regular
   walk was refused at 29 and went through at 87. The addon learns these limits from your
-  chocobo's results, separately for short and regular walks.
-- Energy **does not refill at the daily reset**: it recovers about 1.4 an hour. Spending it all on
-  watches leaves too little for walks the next day.
-- Between visits the panel estimates energy from the measured recovery rate (shown with `~`).
+  chocobo's results, separately for short, regular and long walks.
+- An adult's energy starts each game day at the same value, whatever the time of day: 87 on two
+  different days, both with Carry Packages set. It seems to refill at the daily reset, minus the
+  care plan's energy cost (Carry Packages is a moderate cost; Rest should start the day at 100).
+  It doesn't recover during the day.
+- The addon learns the first menu reading of each day for the care plan in use, and shows that as
+  the estimate for a new day (with `~`). Until it has one for a plan (or for a chick, whose energy
+  seemed to carry over from day to day), it falls back to the old estimate of ~1.4 an hour.
 
-`//crt energy` shows the current value, walks / watches left, the learned limits and recovery rate,
-and how long until there's enough for a walk.
+`//crt energy` shows the current value, walks / watches left, the learned limits, the learned day
+start for each care plan, and when the next day starts.
 
 ## Raising guide
 

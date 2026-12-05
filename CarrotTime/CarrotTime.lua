@@ -2,9 +2,21 @@
     CarrotTime
     Windower 4 Chocobo Raising Assistant
     Author: Valdimar @ Phoenix
-    Version: 3.7
+    Version: 3.8
 
     Changelog
+      v3.8  From Valdimar's 2026-12-05 log:
+            - Long walks (menu choice 11506, action 0x2C, ~47 energy) are
+              counted from their result, with their own cost and limits.
+            - Energy: an adult's day starts at the same energy whatever the
+              time (87 twice with Carry Packages), so it seems to refill at
+              the daily reset minus the care plan's cost. The first reading
+              of each day is learned per care plan and used as the estimate
+              for a new day (it no longer climbs towards 100 by the hour).
+              //crt energy lists the learned starts.
+            - Adolescent / adult: the bottom line no longer says to walk when
+              there isn't enough energy for one.
+            - The bottom line wraps instead of being cut off.
       v3.7  From Valdimar's 2026-11-28 logs:
             - Care actions are read from the menu choice itself: 0xF2 plus the
               action (0x2A short walk, 0x2B regular walk, 0x30 watch, 0x34
@@ -290,7 +302,7 @@
 
 _addon.name = 'CarrotTime'
 _addon.author = 'Valdimar @ Phoenix'
-_addon.version = '3.7'
+_addon.version = '3.8'
 _addon.commands = {'crt', 'carrottime'}
 
 -- Says in chat when a newer version is on GitHub (once per load; see update_check.lua)
@@ -904,12 +916,18 @@ end
 
 ------------------------------------------------------------------------
 -- Energy (0-100). The trainer's menu data carries the exact value; walks
--- cost ~23-24 and watches ~3-4. It does not refill at the daily reset: it
--- recovers slowly (~1.4 an hour), so between readings it's estimated.
+-- cost ~23-24 (regular ~31, long ~47) and watches ~3-4.
+-- v3.8: an adult's energy starts each game day at the same value whatever
+-- the time (87 on 2026-11-28 and 2026-12-05, both with Carry Packages): it
+-- seems to refill at the daily reset, minus the care plan's energy cost. So
+-- the first menu reading of a day is learned per care plan (energy_stats.start)
+-- and used as the estimate for a new day. Within a day it doesn't recover.
+-- Without a learned start (a chick, a new plan), the old hourly recovery
+-- estimate is used.
 ------------------------------------------------------------------------
 
--- Energy now: the last reading, or an estimate from the recovery rate if the
--- reading is older than a few minutes. Returns value, estimated (or nil).
+-- Energy now: the last reading, or an estimate if it's older than a few minutes.
+-- Returns value, estimated (or nil).
 local function energy_now()
     local e = settings.energy
     if not e then
@@ -919,7 +937,17 @@ local function energy_now()
     if hours < 0.05 then
         return e.value, false
     end
-    local rate = tonumber(settings.energy_stats.rate) or 0
+    local st = settings.energy_stats
+    local read_day = e.day or os.date('!%Y-%m-%d', e.time + 9 * 3600)
+    if read_day == today() then
+        return e.value, true                -- no recovery within a game day
+    end
+    local plan = settings.care_plan and settings.care_plan.name or ''
+    local start = type(st.start) == 'table' and tonumber(st.start[plan ~= '' and plan or 'none'])
+    if start then
+        return start, true
+    end
+    local rate = tonumber(st.rate) or 0
     return math.min(100, math.floor(e.value + rate * hours)), true
 end
 
@@ -1098,7 +1126,7 @@ local CONDITIONS = {
         effect = 'Care plans more effective; Vitality / Intelligence more likely',
         match = {'extremely happy', 'happiness'}},
     {name = 'Bored and Restless', kind = 'Mental', effect = 'Mental care plans less effective',
-        cure = 'Race against others', match = {'bored', 'restless'}},
+        cure = 'Compete against others', match = {'bored', 'restless'}},
     {name = 'Spoiled', kind = 'Mental', effect = 'Mental care plans less effective',
         cure = 'Scold it', match = {'spoiled'}},
     {name = 'In Love', kind = 'Mental', effect = 'Mental care plans sometimes less (or more) effective',
@@ -1938,6 +1966,11 @@ local function next_advice()
         if age == 7 then
             return 'Day 7: White Handkerchief event tonight'
         end
+    elseif care_count('walk') == 0 and walks_blocked() then
+        -- Not enough energy for a walk today (v3.8: was always "take a walk").
+        if not watches_blocked() then
+            return 'No energy for a walk today: watch over it'
+        end
     elseif care_count('walk') == 0 then
         return 'Take your chocobo for a walk today'
     end
@@ -2417,7 +2450,7 @@ local function build_panel()
 
     -- Next step
     add(rule())
-    add(col(C.title, '> ') .. col(C.text, next_advice()))
+    add_wrapped('> ', next_advice(), C.text, 2)     -- wraps instead of being cut off
 
     for i, l in ipairs(lines) do
         lines[i] = clip(l, PANEL_WIDTH)
@@ -3046,11 +3079,14 @@ local last_care_try = nil       -- 'walk' or 'watch': what the NPC is answering
 
 -- Care actions by menu choice: the choice is 0xF2 plus the action in the high
 -- byte (Valdimar's logs): 0x2A = short walk (10994), 0x2B = regular walk (11250),
--- 0x30 = watch (12530), 0x34 = compete against others (13554). The same action
+-- 0x2C = long walk (11506), 0x30 = watch (12530), 0x34 = compete against others
+-- (13554). The same action
 -- byte comes back in the result (incoming 0x05C byte 4).
-local ACTIONS = {[0x2A] = 'walk', [0x2B] = 'walk', [0x30] = 'watch', [0x34] = 'compete'}
+local ACTIONS = {[0x2A] = 'walk', [0x2B] = 'walk', [0x2C] = 'walk', [0x30] = 'watch', [0x34] = 'compete'}
 -- (Kept in ACTIONS, not new locals: the main chunk is at Lua 5.1's 200-local limit.)
-ACTIONS.kinds = {[0x2A] = 'short', [0x2B] = 'regular'}
+ACTIONS.kinds = {[0x2A] = 'short', [0x2B] = 'regular', [0x2C] = 'long'}
+-- Energy-stat prefix per walk kind (short walks use the plain walk_ fields).
+ACTIONS.prefix = {regular = 'walk2_', long = 'walk3_'}
 ACTIONS.plural = {watch = 'watches', scold = 'scolds', walk = 'walks', compete = 'competitions'}
 
 -- The care action a menu choice starts, or nil (navigation choices are < 256).
@@ -3117,20 +3153,32 @@ end
 --                  0x34 compete), byte 5 = 2,
 --                  byte 8 = energy before, byte 9 = after,
 --                  byte 11 has 0x80 set if refused ("needs more energy")
--- A short walk uses ~23-24 energy, a regular walk ~31, competing ~27, a watch ~3.
+-- A short walk uses ~23-24 energy, a regular walk ~31, a long walk ~47, competing
+-- ~27, a watch ~3.
 local last_packet_watch = 0     -- os.time() a watch was counted from a result
 
--- Store an energy reading; measure the recovery rate between visits, and
--- keep today's first / last reading for the history.
-local function set_energy(v)
+-- Store an energy reading and keep today's first / last reading for the
+-- history. The first menu reading of a game day (before any care) is learned
+-- as the day's starting energy for the care plan in use.
+local function set_energy(v, from_menu)
     local st, old = settings.energy_stats, settings.energy
-    if old and v > old.value and v < 100 and os.time() - old.time > 3600 then
+    local d = today()
+    local old_day = old and (old.day or os.date('!%Y-%m-%d', old.time + 9 * 3600))
+    if from_menu and old and old_day ~= d then
+        local log = settings.care_log[d]
+        local cared = log and ((tonumber(log.walk) or 0) + (tonumber(log.watch) or 0) + (tonumber(log.compete) or 0)) > 0
+        if not cared then
+            local plan = settings.care_plan and settings.care_plan.name or ''
+            plan = plan ~= '' and plan or 'none'
+            st.start = type(st.start) == 'table' and st.start or {}
+            st.start[plan] = v
+            dbg('energy at the start of the day: ' .. v .. ' (care plan ' .. plan .. ')')
+        end
+    elseif old and old_day ~= d and v > old.value and v < 100 and os.time() - old.time > 3600 then
         local rate = (v - old.value) / ((os.time() - old.time) / 3600)
         st.rate = math.floor(((tonumber(st.rate) or rate) + rate) / 2 * 100 + 0.5) / 100
-        dbg('energy recovered ' .. old.value .. ' -> ' .. v .. ': rate now ' .. st.rate .. '/h')
     end
-    settings.energy = {value = v, time = os.time()}
-    local d = today()
+    settings.energy = {value = v, time = os.time(), day = d}
     settings.care_log[d] = settings.care_log[d] or {}
     local day = settings.care_log[d]
     day.energy_start = day.energy_start or v
@@ -3148,7 +3196,7 @@ windower.register_event('incoming chunk', function(id, data)
     end
     local function b(i) return data:byte(i + 1) or 0 end
     if b(7) == 0x7F then
-        set_energy(b(8))
+        set_energy(b(8), true)
         dbg('energy (menu): ' .. b(8))
         save()
         update_ui()
@@ -3161,8 +3209,10 @@ windower.register_event('incoming chunk', function(id, data)
         end
         return
     end
-    -- Regular walks cost more than short ones: their limits are kept apart.
-    local regular = ACTIONS.kinds[b(4)] == 'regular'
+    -- Regular and long walks cost more than short ones: their limits are kept apart.
+    local kind = ACTIONS.kinds[b(4)]
+    local pre = ACTIONS.prefix[kind or '']
+    local kind_word = (kind and kind ~= 'short') and (kind .. ' ') or ''
     local st = settings.energy_stats
     local d = today()
     settings.care_log[d] = settings.care_log[d] or {}
@@ -3171,13 +3221,13 @@ windower.register_event('incoming chunk', function(id, data)
         local e = energy_now()
         if action == 'walk' then
             pending_walk = nil
-            if e and regular then
-                st.walk2_refused_max = math.max(tonumber(st.walk2_refused_max) or 0, e)
+            if e and pre then
+                st[pre .. 'refused_max'] = math.max(tonumber(st[pre .. 'refused_max']) or 0, e)
             elseif e then
                 st.walk_refused_max = math.max(st.walk_refused_max, e)
             end
         end
-        dbg('energy: ' .. (regular and 'regular ' or '') .. action .. ' refused at ' .. tostring(e))
+        dbg('energy: ' .. kind_word .. action .. ' refused at ' .. tostring(e))
         if not settings.care_log[d][action .. '_out'] then
             settings.care_log[d][action .. '_out'] = true
             say('out of energy for ' .. ACTIONS.plural[action] .. ' today ('
@@ -3189,12 +3239,12 @@ windower.register_event('incoming chunk', function(id, data)
     end
     local before, after = b(8), b(9)
     set_energy(after)
-    dbg('energy: ' .. (regular and 'regular ' or '') .. action .. ' ' .. before .. ' -> ' .. after)
+    dbg('energy: ' .. kind_word .. action .. ' ' .. before .. ' -> ' .. after)
     if action == 'walk' then
         pending_walk = nil          -- counted here, not by the timer
-        if regular then
-            st.walk2_ok_min = math.min(tonumber(st.walk2_ok_min) or 100, before)
-            st.walk2_cost = blend(st.walk2_cost, before - after)
+        if pre then
+            st[pre .. 'ok_min'] = math.min(tonumber(st[pre .. 'ok_min']) or 100, before)
+            st[pre .. 'cost'] = blend(st[pre .. 'cost'], before - after)
         else
             st.walk_ok_min = math.min(st.walk_ok_min, before)
             st.walk_cost = blend(st.walk_cost, before - after)
@@ -4402,20 +4452,40 @@ COMMAND_PARTS[#COMMAND_PARTS + 1] = function(command, args, rest)
         .. ', ~' .. watches_left(e) .. ' watch(es) left.')
     windower.add_to_chat(207, string.format('  short walk: works at %d+, refused at %d or less; uses ~%.1f.  watch: uses ~%.1f.',
         st.walk_ok_min, st.walk_refused_max, st.walk_cost, st.watch_cost))
-    if st.walk2_cost or st.walk2_refused_max then
-        windower.add_to_chat(207, '  regular walk:'
-            .. (st.walk2_ok_min and (' works at ' .. st.walk2_ok_min .. '+,') or '')
-            .. (st.walk2_refused_max and (' refused at ' .. st.walk2_refused_max .. ' or less,') or '')
-            .. (st.walk2_cost and string.format(' uses ~%.1f.', st.walk2_cost) or ''))
+    for _, k in ipairs({{'regular', 'walk2_'}, {'long', 'walk3_'}}) do
+        local name, pre = k[1], k[2]
+        if st[pre .. 'cost'] or st[pre .. 'refused_max'] then
+            windower.add_to_chat(207, '  ' .. name .. ' walk:'
+                .. (st[pre .. 'ok_min'] and (' works at ' .. st[pre .. 'ok_min'] .. '+,') or '')
+                .. (st[pre .. 'refused_max'] and (' refused at ' .. st[pre .. 'refused_max'] .. ' or less,') or '')
+                .. (st[pre .. 'cost'] and string.format(' uses ~%.1f.', st[pre .. 'cost']) or ''))
+        end
+    end
+    local starts = {}
+    for plan, v in pairs(type(st.start) == 'table' and st.start or {}) do
+        starts[#starts + 1] = plan .. ' ' .. v
+    end
+    table.sort(starts)
+    if #starts > 0 then
+        windower.add_to_chat(207, '  day starts at (by care plan): ' .. table.concat(starts, ', '))
     end
     if st.compete_cost then
         windower.add_to_chat(207, string.format('  competing: uses ~%.1f.', st.compete_cost))
     end
-    local rate = tonumber(st.rate) or 0
-    windower.add_to_chat(207, string.format('  recovers ~%.2f an hour (it does not refill at the daily reset).', rate))
-    if ws ~= 'yes' and rate > 0 then
-        windower.add_to_chat(207, string.format('  enough for a walk (%d) in about %.0f hours.',
-            st.walk_ok_min, (st.walk_ok_min - e) / rate))
+    -- v3.8: a new day starts at the energy learned for the care plan in use.
+    local plan = settings.care_plan and settings.care_plan.name or ''
+    local start = type(st.start) == 'table' and tonumber(st.start[plan ~= '' and plan or 'none'])
+    local hours = seconds_to_reset() / 3600
+    if start then
+        windower.add_to_chat(207, string.format('  the next day starts at ~%d (%s), in %.0f hours; it doesn\'t recover before then.',
+            start, plan ~= '' and plan or 'no care plan', hours))
+    else
+        local rate = tonumber(st.rate) or 0
+        windower.add_to_chat(207, string.format('  no day start learned for this care plan yet (the first menu reading of a day teaches it); old estimate: ~%.2f an hour.', rate))
+        if ws ~= 'yes' and rate > 0 then
+            windower.add_to_chat(207, string.format('  enough for a walk (%d) in about %.0f hours.',
+                st.walk_ok_min, (st.walk_ok_min - e) / rate))
+        end
     end
     return true
 end
