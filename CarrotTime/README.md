@@ -4,7 +4,7 @@ A chocobo raising assistant for **Windower 4**. A panel that appears while you t
 NPC (Hantileon, Zopago or Pulonono) and tracks your chocobo's day, stats, care, food, stories and
 conditions, with a built-in raising guide for a digger built off a racing-stat base.
 
-**Author:** Valdimar @ Phoenix  **Version:** 3.8  **Commands:** `//crt`, `//carrottime`
+**Author:** Valdimar @ Phoenix  **Version:** 3.9  **Commands:** `//crt`, `//carrottime`
 
 > Status: tested against a recorded play session and simulated game data, not every feature live in
 > game. If something isn't counted, turn on `//crt debug` (see below) and send the log.
@@ -17,7 +17,7 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 3. Talk to your raising NPC. Chat shows:
 
    ```
-   [CarrotTime] Author: Valdimar @ Phoenix v3.8
+   [CarrotTime] Author: Valdimar @ Phoenix v3.9
    [CarrotTime] Loaded profile for Valdimar (npc mode).
    ```
 
@@ -28,9 +28,9 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 A few seconds after you log in, CarrotTime checks GitHub once and always says the result in chat:
 
 ```
-[CarrotTime] Up to date (version 3.8).
-[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.8). Get it from github.com/Valdimar/CarrotTime
-[CarrotTime] Version 3.8 is newer than GitHub (X.Y), so it hasn't been released yet.
+[CarrotTime] Up to date (version 3.9).
+[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 3.9). Get it from github.com/Valdimar/CarrotTime
+[CarrotTime] Version 3.9 is newer than GitHub (X.Y), so it hasn't been released yet.
 [CarrotTime] Couldn't check for updates (GitHub didn't answer). Try again with a reload.
 ```
 
@@ -70,6 +70,7 @@ Days follow the game's reset: Japanese midnight (10 AM Eastern standard time).
 | Stats | `Strength: Poor` and the other three lines (Poor F, Substandard E, A bit deficient D, Average C, Better than average B, Impressive A, Outstanding S, First-Class SS) |
 | Abilities | `Last of all, your animal ...` |
 | Conditions | Key words in the check-up (Happiness, Stomachache, Injured, Spoiled, ...) |
+| Cures given | Feeding the food a condition's cure names (a Celerity Salad for In Love, Tokopekko Wildgrass for an illness...), competing for Bored and Restless, or scolding for Spoiled: the panel shows `Cure given: <food>` and stops asking for it. Feeding the same cure food again that day gets a warning; the condition itself clears at a later check-up |
 | Walks / watches / competitions | The game's result data for each short, regular or long walk, watch, or Compete against others (works at any trainer). Fallbacks: the walk menu choice, and the line after `If you watch over ...` |
 | Competition results | `And the winner is...<name>!`: a win if it's your chocobo, otherwise a loss |
 | Out of energy | `... needs more energy before you can take care of it.` |

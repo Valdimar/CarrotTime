@@ -2,9 +2,17 @@
     CarrotTime
     Windower 4 Chocobo Raising Assistant
     Author: Valdimar @ Phoenix
-    Version: 3.8
+    Version: 3.9
 
     Changelog
+      v3.9  Cures: feeding the food that cures a condition from today's
+            check-up (e.g. a Celerity Salad for In Love) is noted - chat says
+            the cure was given, the panel shows "Cure given: Celerity Salad"
+            instead of the cure to do, and the bottom line stops asking for
+            it. Feeding the same cure food again that day gets a warning.
+            Competing (Bored and Restless) and scolding (Spoiled) count as
+            given the same way, and a later check-up that day says the cure
+            was already given instead of asking for it again.
       v3.8  From Valdimar's 2026-12-05 log:
             - Long walks (menu choice 11506, action 0x2C, ~47 energy) are
               counted from their result, with their own cost and limits.
@@ -302,7 +310,7 @@
 
 _addon.name = 'CarrotTime'
 _addon.author = 'Valdimar @ Phoenix'
-_addon.version = '3.8'
+_addon.version = '3.9'
 _addon.commands = {'crt', 'carrottime'}
 
 -- Says in chat when a newer version is on GitHub (once per load; see update_check.lua)
@@ -1280,6 +1288,30 @@ local function bad_conditions()
     return out
 end
 
+-- Has today's cure for condition c been given? Returns what was given (a food
+-- name, 'competed', 'scolded') or nil. A food cure counts once any food its cure
+-- names was fed today; the condition itself only clears at a later check-up.
+-- (A field of CONDITIONS, not a new local: the main chunk is at the 200-local limit.)
+function CONDITIONS.cure_given(c)
+    if not c or c.good or not c.cure then
+        return nil
+    end
+    local fed = (care_today().fed) or {}
+    local cure = c.cure:lower()
+    for _, f in ipairs(FOODS) do
+        if (tonumber(fed[f]) or 0) > 0 and cure:find(f:lower(), 1, true) then
+            return f
+        end
+    end
+    if cure:find('compete', 1, true) and care_count('compete') > 0 then
+        return 'competed against others'
+    end
+    if cure:find('scold', 1, true) and care_count('scold') > 0 then
+        return 'scolded it'
+    end
+    return nil
+end
+
 -- Care plans the trainer offers (set at the trainer; recorded by hand).
 local CARE_PLANS = {'Basic Care', 'Rest', 'Take a Walk', 'Listen to Music', 'Exercise Alone',
     'Exercise in a Group', 'Play with Children', 'Play with Chocobos', 'Carry Packages',
@@ -1942,9 +1974,12 @@ local function next_advice()
             return 'Lost chick: ask ' .. cands[1][1] .. (cands[1][6] and (' (' .. cands[1][6] .. ')') or '')
         end
     end
-    local bad = bad_conditions()
-    if #bad > 0 and settings.conditions_date == today() then
-        return 'Cure ' .. bad[1].name .. ': ' .. (bad[1].short or bad[1].cure)
+    if settings.conditions_date == today() then
+        for _, c in ipairs(bad_conditions()) do
+            if not CONDITIONS.cure_given(c) then   -- v3.9: a cure given today isn't asked for again
+                return 'Cure ' .. c.name .. ': ' .. (c.short or c.cure)
+            end
+        end
     end
     local age = current_age()
     if stage == 'Chick' then
@@ -2257,7 +2292,12 @@ local function build_panel()
                 local c = CONDITION_BY_NAME[name] or {}
                 add_wrapped(i == 1 and 'Status' or '', name, not fresh and C.dim or (c.good and C.good or C.warn), 7)
                 if c.cure and not c.good and fresh then
-                    add_wrapped('', 'Cure: ' .. c.cure, C.text, 7)
+                    local given = CONDITIONS.cure_given(c)
+                    if given then
+                        add_wrapped('', 'Cure given: ' .. given .. ' (clears by a later check-up)', C.good, 7)
+                    else
+                        add_wrapped('', 'Cure: ' .. c.cure, C.text, 7)
+                    end
                 end
             end
         end
@@ -3023,8 +3063,22 @@ local function record_food(name, n)
     settings.care_log[d] = settings.care_log[d] or {}
     local day = settings.care_log[d]
     day.fed = day.fed or {}
-    local v = math.max(0, (tonumber(day.fed[name]) or 0) + n)
+    local before = tonumber(day.fed[name]) or 0
+    local v = math.max(0, before + n)
     day.fed[name] = v > 0 and v or nil
+    -- v3.9: a food that cures a condition from today's check-up is noted as the
+    -- cure; feeding it again the same day gets a warning (one is enough).
+    if n > 0 and settings.conditions_date == d then
+        for _, c in ipairs(bad_conditions()) do
+            if c.cure:lower():find(name:lower(), 1, true) then
+                if before == 0 then
+                    say('cure for ' .. c.name .. ' given (' .. name .. '). It should clear by a later check-up.')
+                else
+                    say(name .. ' was already fed today for ' .. c.name .. ': one is enough, no need for more.')
+                end
+            end
+        end
+    end
     save()
     update_ui()
 end
@@ -3520,7 +3574,10 @@ windower.register_event('incoming text', function(original, modified, mode)
                         if not known then
                             table.insert(settings.conditions, c.name)
                             changed = true
-                            say('condition: ' .. c.name .. (c.good and ' (good)' or (c.cure and (' - cure: ' .. c.cure) or '')) .. '.')
+                            local given = CONDITIONS.cure_given(c)
+                            say('condition: ' .. c.name .. (c.good and ' (good)'
+                                or (given and (' - cure already given today (' .. given .. ')'))
+                                or (c.cure and (' - cure: ' .. c.cure) or '')) .. '.')
                         end
                         break
                     end
