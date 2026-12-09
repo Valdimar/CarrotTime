@@ -2,9 +2,14 @@
     CarrotTime
     Windower 4 Chocobo Raising Assistant
     Author: Valdimar @ Phoenix
-    Version: 3.9
+    Version: 4.0
 
     Changelog
+      v4.0  "<name> is so full of energy today! Now's your chance to get in
+            some rigorous physical training!" is caught: chat alerts once
+            (in a different colour), the panel shows "Today  Full of energy:
+            focus on physical care", and the walk hint says it's a physical
+            training day ("Full of energy: walk it today").
       v3.9  Cures: feeding the food that cures a condition from today's
             check-up (e.g. a Celerity Salad for In Love) is noted - chat says
             the cure was given, the panel shows "Cure given: Celerity Salad"
@@ -310,7 +315,7 @@
 
 _addon.name = 'CarrotTime'
 _addon.author = 'Valdimar @ Phoenix'
-_addon.version = '3.9'
+_addon.version = '4.0'
 _addon.commands = {'crt', 'carrottime'}
 
 -- Says in chat when a newer version is on GitHub (once per load; see update_check.lua)
@@ -2007,6 +2012,9 @@ local function next_advice()
             return 'No energy for a walk today: watch over it'
         end
     elseif care_count('walk') == 0 then
+        if care_today().energetic then
+            return 'Full of energy: walk it today'
+        end
         return 'Take your chocobo for a walk today'
     end
     -- Care plans raise stats every day without food, so from the chick stage on
@@ -2301,6 +2309,10 @@ local function build_panel()
                 end
             end
         end
+    end
+
+    if stage ~= 'Egg' and care_today().energetic then
+        add_wrapped('Today', 'Full of energy: focus on physical care', C.good, 7)
     end
 
     if stage == 'Egg' then
@@ -3351,6 +3363,28 @@ windower.register_event('incoming text', function(original)
     update_ui()
     say('competition ' .. (won and 'won!' or ('lost (' .. winner .. ' won)')) .. ' - '
         .. c.won .. ' won, ' .. c.lost .. ' lost in all.')
+end)
+
+-- "<name> is so full of energy today! Now's your chance to get in some rigorous
+-- physical training!" (trainer, Valdimar 2026-12-09): a day to focus on physical
+-- care. Noted once per day (the line comes in the report and again at the check-up).
+windower.register_event('incoming text', function(original)
+    if not settings or not talking then
+        return
+    end
+    local low = original:lower()
+    if not (low:find('so full of energy today', 1, true) or low:find('rigorous physical training', 1, true)) then
+        return
+    end
+    local d = today()
+    settings.care_log[d] = settings.care_log[d] or {}
+    if settings.care_log[d].energetic then
+        return
+    end
+    settings.care_log[d].energetic = true
+    save()
+    update_ui()
+    windower.add_to_chat(167, 'CarrotTime: full of energy today - focus on physical care: walks, competing and physical training.')
 end)
 
 -- When a conversation (event) starts, remember which NPC it is with.
