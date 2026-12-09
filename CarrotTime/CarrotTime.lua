@@ -2,9 +2,13 @@
     CarrotTime
     Windower 4 Chocobo Raising Assistant
     Author: Valdimar @ Phoenix
-    Version: 4.0
+    Version: 4.1
 
     Changelog
+      v4.1  Watches: a watch refused for energy records the limit (refused at
+            3 on 2026-12-09, so a watch needs 4+). Watches left shows 0 below
+            that, or once today's watch was refused; //crt energy shows the
+            watch limit.
       v4.0  "<name> is so full of energy today! Now's your chance to get in
             some rigorous physical training!" is caught: chat alerts once
             (in a different colour), the panel shows "Today  Full of energy:
@@ -315,7 +319,7 @@
 
 _addon.name = 'CarrotTime'
 _addon.author = 'Valdimar @ Phoenix'
-_addon.version = '4.0'
+_addon.version = '4.1'
 _addon.commands = {'crt', 'carrottime'}
 
 -- Says in chat when a newer version is on GitHub (once per load; see update_check.lua)
@@ -984,12 +988,21 @@ local function walks_left(e)
     return 1 + math.floor((e - st.walk_ok_min) / st.walk_cost)
 end
 
--- Watches possible from this energy (a watch needs 3+ and uses watch_cost).
+-- The least energy a watch needs: one more than the highest energy a watch was
+-- refused at (v4.1; refused at 3 on 2026-12-09, worked at 4 on 2026-12-05), at
+-- least 3 before any refusal is seen.
+local function watch_min()
+    return math.max(3, (tonumber(settings.energy_stats.watch_refused_max) or 2) + 1)
+end
+
+-- Watches possible from this energy (each uses watch_cost); 0 once today's
+-- watch was refused for energy.
 local function watches_left(e)
-    if e < 3 then
+    local min = watch_min()
+    if energy_out('watch') or e < min then
         return 0
     end
-    return math.floor((e - 3) / settings.energy_stats.watch_cost) + 1
+    return math.floor((e - min) / settings.energy_stats.watch_cost) + 1
 end
 
 -- No more walks today: refused for energy, or too little energy for one.
@@ -3292,6 +3305,8 @@ windower.register_event('incoming chunk', function(id, data)
             elseif e then
                 st.walk_refused_max = math.max(st.walk_refused_max, e)
             end
+        elseif action == 'watch' and e then
+            st.watch_refused_max = math.max(tonumber(st.watch_refused_max) or 0, e)
         end
         dbg('energy: ' .. kind_word .. action .. ' refused at ' .. tostring(e))
         if not settings.care_log[d][action .. '_out'] then
@@ -4541,8 +4556,11 @@ COMMAND_PARTS[#COMMAND_PARTS + 1] = function(command, args, rest)
     say('energy ' .. (est and '~' or '') .. e .. '/100' .. (est and ' (estimated from the last reading)' or '')
         .. ': ' .. (ws == 'maybe' and 'a walk may or may not go through' or (walks_left(e) .. ' walk(s)'))
         .. ', ~' .. watches_left(e) .. ' watch(es) left.')
-    windower.add_to_chat(207, string.format('  short walk: works at %d+, refused at %d or less; uses ~%.1f.  watch: uses ~%.1f.',
-        st.walk_ok_min, st.walk_refused_max, st.walk_cost, st.watch_cost))
+    windower.add_to_chat(207, string.format('  short walk: works at %d+, refused at %d or less; uses ~%.1f.',
+        st.walk_ok_min, st.walk_refused_max, st.walk_cost))
+    windower.add_to_chat(207, string.format('  watch: needs %d+%s; uses ~%.1f.', watch_min(),
+        st.watch_refused_max and (', refused at ' .. st.watch_refused_max .. ' or less') or ' (no refusal seen yet)',
+        st.watch_cost))
     for _, k in ipairs({{'regular', 'walk2_'}, {'long', 'walk3_'}}) do
         local name, pre = k[1], k[2]
         if st[pre .. 'cost'] or st[pre .. 'refused_max'] then

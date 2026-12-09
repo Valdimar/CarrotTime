@@ -4,7 +4,7 @@ A chocobo raising assistant for **Windower 4**. A panel that appears while you t
 NPC (Hantileon, Zopago or Pulonono) and tracks your chocobo's day, stats, care, food, stories and
 conditions, with a built-in raising guide for a digger built off a racing-stat base.
 
-**Author:** Valdimar @ Phoenix  **Version:** 4.0  **Commands:** `//crt`, `//carrottime`
+**Author:** Valdimar @ Phoenix  **Version:** 4.1  **Commands:** `//crt`, `//carrottime`
 
 > Status: tested against a recorded play session and simulated game data, not every feature live in
 > game. If something isn't counted, turn on `//crt debug` (see below) and send the log.
@@ -17,7 +17,7 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 3. Talk to your raising NPC. Chat shows:
 
    ```
-   [CarrotTime] Author: Valdimar @ Phoenix v4.0
+   [CarrotTime] Author: Valdimar @ Phoenix v4.1
    [CarrotTime] Loaded profile for Valdimar (npc mode).
    ```
 
@@ -28,9 +28,9 @@ conditions, with a built-in raising guide for a digger built off a racing-stat b
 A few seconds after you log in, CarrotTime checks GitHub once and always says the result in chat:
 
 ```
-[CarrotTime] Up to date (version 4.0).
-[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 4.0). Get it from github.com/Valdimar/CarrotTime
-[CarrotTime] Version 4.0 is newer than GitHub (X.Y), so it hasn't been released yet.
+[CarrotTime] Up to date (version 4.1).
+[CarrotTime] UPDATE AVAILABLE: version X.Y is out (you have 4.1). Get it from github.com/Valdimar/CarrotTime
+[CarrotTime] Version 4.1 is newer than GitHub (X.Y), so it hasn't been released yet.
 [CarrotTime] Couldn't check for updates (GitHub didn't answer). Try again with a reload.
 ```
 
@@ -93,6 +93,8 @@ Read from the trainer's menu data every time the menu opens. From Valdimar's log
 - A short walk needs more than 29 energy (refused at 24, 27 and 29, went through at 47); a regular
   walk was refused at 29 and went through at 87. The addon learns these limits from your
   chocobo's results, separately for short, regular and long walks.
+- A watch needs at least 4 energy (refused at 3, went through at 4). The addon learns this limit
+  too, and shows 0 watches left below it or once a watch has been refused that day.
 - An adult's energy starts each game day at the same value, whatever the time of day: 87 on two
   different days, both with Carry Packages set. It seems to refill at the daily reset, minus the
   care plan's energy cost (Carry Packages is a moderate cost; Rest should start the day at 100).
